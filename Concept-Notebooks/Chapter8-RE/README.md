@@ -19,6 +19,7 @@ a machine to show) an animation.
 | 10. Ultimately Periodic Sets, and the Lengths of Strings in a Regular Language | `Concept-Ultimately-Periodic-Sets/` | [Concept-Ultimately-Periodic-Sets.ipynb](Concept-Ultimately-Periodic-Sets/Concept-Ultimately-Periodic-Sets.ipynb) |
 | 11. Solving the Stamp Problem with a Minimal DFA: $Fr = |Q| - 2$ | `Concept-Stamp-Problem-By-DFA/` | [Concept-Stamp-Problem-By-DFA.ipynb](Concept-Stamp-Problem-By-DFA/Concept-Stamp-Problem-By-DFA.ipynb) |
 | 12. Reading Off the Lengths of Strings Accepted by Any DFA | `Concept-Reading-Off-Lengths/` | [Concept-Reading-Off-Lengths.ipynb](Concept-Reading-Off-Lengths/Concept-Reading-Off-Lengths.ipynb) |
+| 13. Error-Correcting Design III: the NFA that Resets After Each Block | `Concept-Error-Correcting-NFA-Resetting/` | [Concept-Error-Correcting-NFA-Resetting.ipynb](Concept-Error-Correcting-NFA-Resetting/Concept-Error-Correcting-NFA-Resetting.ipynb) |
 
 The prose for each concept lives in the companion workbook repo,
 as `Concepts/Chapter-8-Concept-<N>.md`.
