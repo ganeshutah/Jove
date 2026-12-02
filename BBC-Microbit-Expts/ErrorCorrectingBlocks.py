@@ -167,10 +167,16 @@ def wrong_symbol(pos):
 
 
 def draw_state(pos, dings):
-    """Top row: how far into the block. Bottom row: dings spent."""
+    """Top row: how far into the block. Bottom row: dings spent.
+
+    The clock column is blanked too, so the bar left over from the previous
+    symbol is not still on show while the next one is being waited for.
+    """
     for x in range(5):
         display.set_pixel(x, 0, 9 if x < pos else 0)
         display.set_pixel(x, 4, 9 if x < dings else 0)
+    for y in range(5):
+        display.set_pixel(4, y, 0)
 
 
 def draw_clock(level):
