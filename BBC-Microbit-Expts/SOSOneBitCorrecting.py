@@ -54,8 +54,11 @@ PLAYING
   Button A           dot   (0)
   Button B           dash  (1)
   Shake              abandon this transmission and start a fresh one
+
+The mode chosen is spelt out at startup: TX, DEMO or LOSSY.
   Hold A at startup  demo: a scripted stream that shows all three outcomes
-                     without you pressing anything
+                     without you pressing anything. A press held at power-on
+                     or made while "SOS" scrolls both count
   Hold B at startup  the same demo, but over a channel that drops the packets
                      listed in DROPS, so a receiver has erasures to deal with
 
@@ -374,19 +377,44 @@ def wait_for_restart():
         sleep(10)
 
 
+def choose_mode():
+    """Pick the run mode at startup.  Returns (demo, lossy).
+
+    Hold A for the demo, or B for the same demo over a channel that drops the
+    packets in DROPS. Both are scripted, so both repeat exactly.
+
+    Sampled generously, because requiring someone to keep a button down for the
+    whole of a scroll is a poor way to choose a mode: a press held at power-on
+    counts, and so does one made and released while "SOS" is still going by.
+    was_pressed() is cleared at both ends -- first so a latch left over from
+    before this program started cannot pick the mode, and last so whatever was
+    pressed to pick it is not then read as the first bit of the message.
+    """
+    button_a.was_pressed()
+    button_b.was_pressed()
+    held_a, held_b = button_a.is_pressed(), button_b.is_pressed()
+
+    display.scroll("SOS", delay=90)
+    sleep(300)
+
+    lossy = held_b or button_b.is_pressed() or button_b.was_pressed()
+    demo = lossy or held_a or button_a.is_pressed() or button_a.was_pressed()
+
+    # Spelt out rather than initialled. "A" for "awaiting" was a bad label on a
+    # board whose buttons are named A and B: it reads as an instruction.
+    display.scroll("LOSSY" if lossy else ("DEMO" if demo else "TX"), delay=80)
+
+    button_a.was_pressed()
+    button_b.was_pressed()
+    display.clear()
+    return demo, lossy
+
+
 def main():
     radio.config(group=RADIO_GROUP, power=RADIO_POWER)
     radio.on()
 
-    display.scroll("SOS", delay=90)
-    sleep(300)
-    # Hold A for the demo, or B for the same demo over a channel that drops
-    # the packets in DROPS. Both are scripted, so both repeat exactly.
-    lossy = button_b.is_pressed()
-    demo = lossy or button_a.is_pressed()
-    display.show("L" if lossy else ("D" if demo else "A"))
-    sleep(500)
-    display.clear()
+    demo, lossy = choose_mode()
 
     while True:
         blocks = transmit(scripted_feed(DEMO) if demo else get_symbol, lossy)
