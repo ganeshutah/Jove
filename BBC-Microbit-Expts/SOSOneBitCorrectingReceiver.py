@@ -31,16 +31,40 @@ first S, the O, the last S -- and the corrected bit stays dim.
 
 A LOST PACKET IS NOT A BIT ERROR
 
-The radio drops packets. That is an *erasure* at the packet level, and it is a
-different thing from the bit errors this code corrects: lose one and every
-later bit of the block sits at the wrong position, so a naive decoder would
-report a confident, wrong verdict.
+The radio drops packets, and that is an *erasure*: a bit that never arrived,
+which is a different animal from a bit that arrived wrong. Lose one and every
+later bit of the block sits at the wrong position, so a decoder that ignored
+the possibility would report a confident, wrong verdict -- the worst failure
+available to it.
 
-So each packet carries the position its bit belongs at. If that does not match
-where this decoder has got to, a packet went missing: it shows "?" and waits
-for the next block to start rather than decoding a shifted one. Position 0 is
+So each packet carries the position its bit belongs at, and comparing that with
+where this decoder has got to is what makes a hole visible at all.
+
+AND AN ERASURE IS CHEAPER THAN A SUBSTITUTION
+
+Once a hole is visible it can usually be repaired for free, which is the real
+lesson here. Two things are known about a missing bit: *where* it was, from the
+positions in the surrounding packets, and *what* it had to be, because a block
+has exactly one valid value. So the decoder supplies the codeword's bit and
+carries on with its correction budget untouched.
+
+That is the general rule, not a quirk of this board. Being told where the
+damage is makes it about twice as cheap to repair: a code of minimum distance d
+corrects (d-1)/2 substitutions but d-1 erasures.
+
+Filling is capped at MAX_ERASED bits per block, which is a choice rather than a
+limit -- with one valid codeword any number of known holes could be filled. Past
+the cap the board shows "?" and declines to judge, because a verdict on a block
+it mostly invented would be worse than admitting it cannot tell. Position 0 is
 always a safe place to re-lock, which is also how this board copes with being
 switched on halfway through a block.
+
+  E then a digit     a block landed with that many bits filled in
+  ?                  too much missing; no verdict offered
+
+To see all of this without a second person, hold B on the transmitter at
+startup: it runs the scripted demo over a channel that deliberately drops
+packets.
 
 PLAYING
 
@@ -66,8 +90,15 @@ import radio
 
 
 TARGET = "000111000"       # ... --- ...   with 1 a dash and 0 a dot
-MAXD = 1                   # corrections allowed PER BLOCK
+MAXD = 1                   # substitutions corrected PER BLOCK
+N_BITS = 9                 # bits in a block
 RUN_WIDTH = 3              # the codeword is three runs of three
+
+# Erasures filled in per block before we give up and refuse to judge it. This
+# is a choice, not a limit the code imposes: with a single valid codeword any
+# number of known-position erasures could be filled. The cap is there so the
+# board never claims to have delivered a block it mostly invented.
+MAX_ERASED = 2
 
 RADIO_GROUP = 7            # must match the transmitter's
 RADIO_POWER = 6
@@ -141,12 +172,10 @@ EPS = {
 Q0 = "I"
 WAIT = "wait"              # not a machine state: "waiting for a block to start"
 
-# What one received bit did.
-NOTHING = 0                # mid-block, nothing to report yet
-CLEAN = 1
-CORRECTED = 2
-DEAD = 3
-LOST = 4                   # a packet went missing; we are out of step
+# What a received bit did. An event is (kind, substitutions, erasures filled).
+DELIVERED = 1              # a block landed; the two counts say what it cost
+DEAD = 2                   # a second wrong bit: nothing can be done with it
+LOST = 3                   # too much missing to reconstruct; cannot judge
 
 
 def pos_and_dings(state):
@@ -196,34 +225,82 @@ def parse(msg):
     return None
 
 
-def receive_bit(state, corrected_at, pos, bit):
+def fill(state, frm, upto):
+    """Supply the bits the codeword says belong at positions frm..upto-1.
+
+    This is erasure decoding, and it is why a lost packet costs less than a
+    wrong one. We know *where* the hole is, because the position rides in every
+    packet, and we know *what* belongs there, because a block has exactly one
+    valid value, TARGET. So we feed the expected bit: the machine takes its
+    no-ding edge and the correction budget is untouched.
+
+    Returns (state, the finished block's substitution count or None). The count
+    is not None only when the fill ran to the end of a block.
+    """
+    cost = None
+    for k in range(frm, upto):
+        state, c, _ = step(state, TARGET[k])
+        if c is not None:
+            cost = c
+    return state, cost
+
+
+def receive_bit(state, corrected_at, erased, pos, bit):
     """Fold one received bit into the decoder.
 
-    Returns (state, corrected_at, what happened).
+    Returns (state, corrected_at, erasures so far this block, events), where
+    events is a tuple -- empty mid-block, and able to hold two when one packet
+    both finishes the previous block and starts the next.
 
-    `pos` is where the sender says this bit belongs. Position 0 starts a block
-    and is always a safe place to re-lock. Any other position that disagrees
-    with where we have got to means a packet was lost, so we report LOST and
-    wait for the next block rather than decode a shifted one.
+    `pos` is where the sender says this bit belongs, and comparing it with
+    where we have got to is what makes lost packets visible at all. A gap we
+    are willing to guess at gets filled from the codeword; a gap too wide for
+    MAX_ERASED is refused, because a verdict on a block we invented is worse
+    than admitting we cannot judge it.
     """
-    if pos == 0:                           # a block is starting
-        state, corrected_at = Q0, -1
-    elif state == WAIT:
-        return WAIT, -1, NOTHING           # still waiting for a boundary
+    events = ()
+
+    if state == WAIT:
+        if pos != 0:
+            return WAIT, -1, 0, ()         # still waiting for a boundary
+        state, corrected_at, erased = Q0, -1, 0
+
     else:
         here, _ = pos_and_dings(state)
-        if pos != here:
-            return WAIT, -1, LOST          # a packet went missing
+
+        if pos == 0 and here != 0:
+            # A new block has begun while we were still in one: the tail of the
+            # old block never arrived. Fill it if that is a small enough guess,
+            # deliver it, and start the new block either way.
+            missing = N_BITS - here
+            if missing <= MAX_ERASED - erased:
+                state, cost = fill(state, here, N_BITS)
+                events += ((DELIVERED, cost, erased + missing),)
+            else:
+                events += ((LOST, 0, 0),)
+            state, corrected_at, erased = Q0, -1, 0
+
+        elif pos > here:
+            # A hole inside this block.
+            missing = pos - here
+            if missing > MAX_ERASED - erased:
+                return WAIT, -1, 0, ((LOST, 0, 0),)
+            state, _ = fill(state, here, pos)
+            erased += missing
+
+        elif pos < here:
+            # Out of order or duplicated: nothing sound to reconstruct from.
+            return WAIT, -1, 0, ((LOST, 0, 0),)
 
     nxt, cost, dinged = step(state, bit)
 
-    if nxt is None:                        # the second error
-        return WAIT, -1, DEAD
+    if nxt is None:                        # the second wrong bit
+        return WAIT, -1, 0, events + ((DEAD, 0, 0),)
     if dinged:
         corrected_at = pos
     if cost is not None:                   # a block has landed
-        return nxt, -1, CLEAN if cost == 0 else CORRECTED
-    return nxt, corrected_at, NOTHING
+        return nxt, -1, 0, events + ((DELIVERED, cost, erased),)
+    return nxt, corrected_at, erased, events
 
 
 def draw_block(pos, corrected_at, dings):
@@ -276,21 +353,46 @@ def verdict_dead():
     music.play(SAD_LONG, wait=True)
 
 
+def verdict_filled(n):
+    """A block landed, but n of its bits never arrived and we supplied them.
+
+    Shown apart from the substitution verdict, and with its own sound, because
+    it is a different event: not "a bit was wrong and we fixed it" but "a bit
+    was missing and we knew what it had to be".
+    """
+    display.show("E")
+    sleep(FLASH_MS)
+    display.show(str(n))
+    sleep(FLASH_MS)
+    display.clear()
+    audio.play(Sound.MYSTERIOUS, wait=True)
+
+
 def verdict_lost():
-    """Not a bit error: a packet never arrived, so we cannot judge the block."""
+    """Too much missing to reconstruct, so we decline to judge the block."""
     display.show("?")
     sleep(LOST_MS)
     display.clear()
 
 
-def report(what):
-    if what == CLEAN:
+def verdict_delivered(dings, erased):
+    """Report a block that landed, and what it cost to land it."""
+    if dings == 0 and erased == 0:
         verdict_clean()
-    elif what == CORRECTED:
+        return
+    if dings:
         verdict_corrected()
-    elif what == DEAD:
+    if erased:
+        verdict_filled(erased)
+
+
+def report(event):
+    kind, dings, erased = event
+    if kind == DELIVERED:
+        verdict_delivered(dings, erased)
+    elif kind == DEAD:
         verdict_dead()
-    elif what == LOST:
+    elif kind == LOST:
         verdict_lost()
 
 
@@ -303,11 +405,12 @@ def main():
 
     state = WAIT               # we may have powered on mid-block
     corrected_at = -1
+    erased = 0
     blocks = 0
 
     while True:
         if accelerometer.was_gesture("shake"):
-            state, corrected_at, blocks = WAIT, -1, 0
+            state, corrected_at, erased, blocks = WAIT, -1, 0, 0
             draw_listening()
 
         msg = radio.receive()
@@ -321,15 +424,17 @@ def main():
 
         kind, pos, bit = parsed
         if kind == "reset":
-            state, corrected_at = WAIT, -1
+            state, corrected_at, erased = WAIT, -1, 0
             draw_listening()
             continue
 
-        state, corrected_at, what = receive_bit(state, corrected_at, pos, bit)
+        state, corrected_at, erased, events = receive_bit(
+            state, corrected_at, erased, pos, bit)
 
-        if what in (CLEAN, CORRECTED):
-            blocks += 1
-        report(what)
+        for event in events:
+            if event[0] == DELIVERED:
+                blocks += 1
+            report(event)
 
         if state == WAIT:
             draw_listening()

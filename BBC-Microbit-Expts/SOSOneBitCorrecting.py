@@ -56,6 +56,8 @@ PLAYING
   Shake              abandon this transmission and start a fresh one
   Hold A at startup  demo: a scripted stream that shows all three outcomes
                      without you pressing anything
+  Hold B at startup  the same demo, but over a channel that drops the packets
+                     listed in DROPS, so a receiver has erasures to deal with
 
 FLASHING IT
 
@@ -178,6 +180,19 @@ DEMO = ("000111000"        # clean           -> checkmark, held, long happy
         "100111000"        # first bit wrong -> checkmark then X, happy then sad
         "100101000")       # two wrong       -> two X, long sad; dies on the 5th bit
 
+# Packets the channel will "lose", in lossy demo mode: (block number, position).
+# Scripted rather than random so the demo is identical every time it is run.
+#
+#   block 0  is clean, and loses the bit at position 4
+#            -> the sender sees a clean block; a receiver that merely detects
+#               the gap cannot judge it, and one that fills the erasure from
+#               the codeword delivers it clean, having spent no budget
+#   block 1  already has a wrong bit at position 0, and loses position 7
+#            -> a substitution AND an erasure in one block: the budget pays for
+#               the first, the codeword covers the second, and it still lands
+#   block 2  loses nothing, and dies of its second wrong bit as before
+DROPS = ((0, 4), (1, 7))
+
 
 def pos_and_dings(state):
     """Recover (bits consumed, corrections spent) from a state name."""
@@ -284,13 +299,19 @@ def get_symbol():
         sleep(10)   # Yield briefly instead of busy-waiting continuously.
 
 
-def transmit(feed):
+def transmit(feed, lossy=False):
     """Run one transmission.  Returns the number of blocks delivered, or None.
 
     None means the player shook the device, i.e. abandoned the run rather than
     losing it.  `feed` supplies bits: get_symbol for the buttons, or a scripted
     one for the demo.  A feed yielding ABANDON throws the run away; one yielding
     END means the bits simply ran out, which is a finished run with a score.
+
+    With `lossy` set, the packets listed in DROPS are not put on the air. Note
+    what that does and does not change: the bit is still read, still shown and
+    still fed to this board's own machine, so the verdicts here are exactly
+    what they would have been. Only the channel is damaged, which is the point
+    -- a sender has no idea what the air lost.
     """
     state = Q0
     blocks = 0
@@ -307,7 +328,8 @@ def transmit(feed):
         if symbol == END:
             return blocks
 
-        send_bit(pos, symbol)              # also goes out over the radio
+        if not (lossy and (blocks, pos) in DROPS):
+            send_bit(pos, symbol)          # also goes out over the radio
 
         state, cost, dinged = step(state, symbol)
 
@@ -358,13 +380,16 @@ def main():
 
     display.scroll("SOS", delay=90)
     sleep(300)
-    demo = button_a.is_pressed()           # hold A at startup for the demo
-    display.show("D" if demo else "A")     # demo, or awaiting your bits
+    # Hold A for the demo, or B for the same demo over a channel that drops
+    # the packets in DROPS. Both are scripted, so both repeat exactly.
+    lossy = button_b.is_pressed()
+    demo = lossy or button_a.is_pressed()
+    display.show("L" if lossy else ("D" if demo else "A"))
     sleep(500)
     display.clear()
 
     while True:
-        blocks = transmit(scripted_feed(DEMO) if demo else get_symbol)
+        blocks = transmit(scripted_feed(DEMO) if demo else get_symbol, lossy)
         display.clear()
 
         if blocks is None:                 # shaken: straight into a fresh run
@@ -373,6 +398,7 @@ def main():
         display.scroll("%d" % blocks, delay=120)
         wait_for_restart()
         demo = False                       # after the demo, it is your turn
+        lossy = False
 
 
 # "builtins" supports the Device Simulator Express environment used here.
