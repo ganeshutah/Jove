@@ -20,6 +20,7 @@ a machine to show) an animation.
 | 11. Solving the Stamp Problem with a Minimal DFA: $Fr = |Q| - 2$ | `Concept-Stamp-Problem-By-DFA/` | [Concept-Stamp-Problem-By-DFA.ipynb](Concept-Stamp-Problem-By-DFA/Concept-Stamp-Problem-By-DFA.ipynb) |
 | 12. Reading Off the Lengths of Strings Accepted by Any DFA | `Concept-Reading-Off-Lengths/` | [Concept-Reading-Off-Lengths.ipynb](Concept-Reading-Off-Lengths/Concept-Reading-Off-Lengths.ipynb) |
 | 13. Error-Correcting Design III: the NFA that Resets After Each Block | `Concept-Error-Correcting-NFA-Resetting/` | [Concept-Error-Correcting-NFA-Resetting.ipynb](Concept-Error-Correcting-NFA-Resetting/Concept-Error-Correcting-NFA-Resetting.ipynb) |
+| 14. "ganesh" in Morse, Corrected One Bit at a Time | `Concept-Ganesh-Morse-Code-One-Bit-Correcting/` | [Concept-Ganesh-Morse-Code-One-Bit-Correcting.ipynb](Concept-Ganesh-Morse-Code-One-Bit-Correcting/Concept-Ganesh-Morse-Code-One-Bit-Correcting.ipynb) |
 
 The prose for each concept lives in the companion workbook repo,
 as `Concepts/Chapter-8-Concept-<N>.md`.
