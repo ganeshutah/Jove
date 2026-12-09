@@ -1,0 +1,333 @@
+"""Send SOS in Morse to a BBC micro:bit V2, one bit at a time, and be forgiven once.
+
+Button A sends a dot; Button B sends a dash.
+
+SOS is `... --- ...`. Writing 1 for a dash and 0 for a dot, that is nine bits:
+
+    0 0 0   1 1 1   0 0 0
+      S       O       S
+
+You transmit that block over and over. The receiver inside the micro:bit is the
+machine of
+
+    Concept-Notebooks/Chapter8-RE/Concept-SOS-Morse-Code-One-Bit-Correcting/
+
+which forgives **one** wrong bit in each repetition and resets that allowance at
+every block boundary. A second wrong bit in the same block cannot be corrected,
+and the transmission dies there.
+
+WHAT YOU SEE, PER BLOCK
+
+  clean block        a checkmark, held, then cleared, and a long happy sound
+  one bit corrected  a checkmark and then an X; one happy sound, one sad
+  second wrong bit   two X in succession, and a long sad sound
+
+Those are the machine's only three outcomes at a one-bit budget: a block
+delivered at distance 0, a block delivered at distance 1, and a block that
+cannot be delivered at all.
+
+WHILE A BLOCK IS IN FLIGHT
+
+The nine bits are laid out as a 3x3 grid, one row per run, which is exactly how
+the codeword is built:
+
+    row 0   the first S     . . .
+    row 1   the O           - - -
+    row 2   the last S      . . .
+
+A bit lights up as it arrives. The corrected bit, if there is one, stays **dim**
+rather than bright, so you can see where the receiver quietly put things right.
+The pixel in the bottom-right corner is lit once the block's one correction has
+been spent -- after that, any wrong bit is fatal.
+
+THE MACHINE
+
+DELTA is the reachable part of the notebook's layered NFA: a state name records
+how far into the block we are and how many corrections are spent, so "S_p4_d1"
+is four bits in with the correction used up. EPS holds the notebook's two reset
+edges. The table is deliberately **partial** -- the eight (state, symbol) pairs
+that would be a second correction are absent, and that absence is how a run
+dies. It is the notebook's "the token has nowhere to go", in a dict.
+
+PLAYING
+
+  Button A           dot   (0)
+  Button B           dash  (1)
+  Shake              abandon this transmission and start a fresh one
+  Hold A at startup  demo: a scripted stream that shows all three outcomes
+                     without you pressing anything
+
+FLASHING IT
+
+Copy this file to the micro:bit as main.py -- with the Python editor at
+python.microbit.org, with Mu, or with
+
+    uflash SOSOneBitCorrecting.py "/Volumes/MICROBIT"
+
+Needs a micro:bit V2 for audio.
+"""
+
+from microbit import *
+import audio
+import music
+
+
+TARGET = "000111000"       # ... --- ...   with 1 a dash and 0 a dot
+MAXD = 1                   # corrections allowed PER BLOCK
+RUN_WIDTH = 3              # the codeword is three runs of three
+
+# How long the glyphs stay up, in milliseconds.  Tune to taste.
+HOLD_MS = 1200             # the clean-block checkmark is "held for long"
+FLASH_MS = 400             # each glyph in the other two verdicts
+GAP_MS = 180               # blank between glyphs, so two X read as two
+DEMO_MS = 260              # delay between symbols in demo mode
+
+HAPPY_LONG = ["C5:4", "E5:4", "G5:4", "C6:8"]
+SAD_LONG = ["G4:4", "E4:4", "C4:8", "A3:12"]
+
+# The reachable part of the notebook's layered NFA.  A state S_p<i>_d<k> is i
+# bits into the block with k corrections spent, so k <= i always; the start
+# state is called I rather than S_p0_d0.
+DELTA = {
+    # bit 0 of the block -- first S, expecting '0' (dot)
+    ("I", "0"): "S_p1_d0",
+    ("I", "1"): "S_p1_d1",   # the one correction
+    # bit 1 of the block -- first S, expecting '0' (dot)
+    ("S_p1_d0", "0"): "S_p2_d0",
+    ("S_p1_d0", "1"): "S_p2_d1",   # the one correction
+    ("S_p1_d1", "0"): "S_p2_d1",
+    #  ("S_p1_d1", "1") absent -- the second error, so the run dies
+    # bit 2 of the block -- first S, expecting '0' (dot)
+    ("S_p2_d0", "0"): "S_p3_d0",
+    ("S_p2_d0", "1"): "S_p3_d1",   # the one correction
+    ("S_p2_d1", "0"): "S_p3_d1",
+    #  ("S_p2_d1", "1") absent -- the second error, so the run dies
+    # bit 3 of the block -- O, expecting '1' (dash)
+    ("S_p3_d0", "1"): "S_p4_d0",
+    ("S_p3_d0", "0"): "S_p4_d1",   # the one correction
+    ("S_p3_d1", "1"): "S_p4_d1",
+    #  ("S_p3_d1", "0") absent -- the second error, so the run dies
+    # bit 4 of the block -- O, expecting '1' (dash)
+    ("S_p4_d0", "1"): "S_p5_d0",
+    ("S_p4_d0", "0"): "S_p5_d1",   # the one correction
+    ("S_p4_d1", "1"): "S_p5_d1",
+    #  ("S_p4_d1", "0") absent -- the second error, so the run dies
+    # bit 5 of the block -- O, expecting '1' (dash)
+    ("S_p5_d0", "1"): "S_p6_d0",
+    ("S_p5_d0", "0"): "S_p6_d1",   # the one correction
+    ("S_p5_d1", "1"): "S_p6_d1",
+    #  ("S_p5_d1", "0") absent -- the second error, so the run dies
+    # bit 6 of the block -- last S, expecting '0' (dot)
+    ("S_p6_d0", "0"): "S_p7_d0",
+    ("S_p6_d0", "1"): "S_p7_d1",   # the one correction
+    ("S_p6_d1", "0"): "S_p7_d1",
+    #  ("S_p6_d1", "1") absent -- the second error, so the run dies
+    # bit 7 of the block -- last S, expecting '0' (dot)
+    ("S_p7_d0", "0"): "S_p8_d0",
+    ("S_p7_d0", "1"): "S_p8_d1",   # the one correction
+    ("S_p7_d1", "0"): "S_p8_d1",
+    #  ("S_p7_d1", "1") absent -- the second error, so the run dies
+    # bit 8 of the block -- last S, expecting '0' (dot)
+    ("S_p8_d0", "0"): "F_p9_d0",
+    ("S_p8_d0", "1"): "F_p9_d1",   # the one correction
+    ("S_p8_d1", "0"): "F_p9_d1",
+    #  ("S_p8_d1", "1") absent -- the second error, so the run dies
+}
+
+# The notebook's two reset edges, F_p9_d<k> : '' -> I.  Taking one of these is
+# what "delivering a block" means, and it is what refreshes the allowance.
+EPS = {
+    "F_p9_d0": "I",        # delivered clean
+    "F_p9_d1": "I",        # delivered with its one correction spent
+}
+
+Q0 = "I"
+
+# A feed returns one of: "0", "1", ABANDON or END.  The last two must be
+# different values -- a scripted stream running out of bits is not the same
+# event as the player shaking the device, and conflating them loses the score.
+ABANDON = None             # the player shook: throw this run away
+END = "end"                # a scripted feed is out of bits: run finished
+
+DEMO = ("000111000"        # clean           -> checkmark, held, long happy
+        "100111000"        # first bit wrong -> checkmark then X, happy then sad
+        "100101000")       # two wrong       -> two X, long sad; dies on the 5th bit
+
+
+def pos_and_dings(state):
+    """Recover (bits consumed, corrections spent) from a state name."""
+    if state == Q0:
+        return 0, 0
+    return int(state[state.index("p") + 1]), int(state[state.index("d") + 1])
+
+
+def step(state, symbol):
+    """Take one bit.
+
+    Returns (next state, cost of the block just finished, did this bit ding?).
+
+    The next state is None exactly when the bit was a second error, i.e. when
+    DELTA has no entry for it.  The middle value is None unless this bit
+    completed a block, in which case it is 0 for a clean block or 1 for a
+    corrected one -- read off the final state before the reset edge is taken,
+    because the reset is precisely what forgets it.
+
+    No hardware here, so this is testable off the device.
+    """
+    _, before = pos_and_dings(state)
+
+    key = (state, symbol)
+    if key not in DELTA:
+        return None, None, True            # second error: nowhere to go
+
+    nxt = DELTA[key]
+    _, after = pos_and_dings(nxt)
+    dinged = after > before
+
+    if nxt in EPS:
+        return EPS[nxt], after, dinged     # block delivered; cost is `after`
+    return nxt, None, dinged
+
+
+def draw_block(pos, corrected_at, dings):
+    """The nine bits as a 3x3 grid, one row per run; the corrected bit dim.
+
+    corrected_at is the index of the bit the receiver put right, or -1.
+    """
+    display.clear()
+    for k in range(pos):
+        display.set_pixel(k % RUN_WIDTH, k // RUN_WIDTH,
+                          4 if k == corrected_at else 9)
+    if dings:
+        display.set_pixel(4, 4, 6)         # the allowance is spent
+
+
+def verdict_clean():
+    """A block arrived with every bit right."""
+    display.show(Image.YES)
+    sleep(HOLD_MS)
+    display.clear()
+    music.play(HAPPY_LONG, wait=False)
+
+
+def verdict_corrected():
+    """A block arrived, but the receiver had to put one bit right."""
+    display.show(Image.YES)
+    audio.play(Sound.HAPPY, wait=True)
+    sleep(GAP_MS)
+    display.show(Image.NO)
+    audio.play(Sound.SAD, wait=True)
+    sleep(GAP_MS)
+    display.clear()
+
+
+def verdict_dead():
+    """A second wrong bit in one block: nothing can be done with it."""
+    for _ in range(2):
+        display.show(Image.NO)
+        sleep(FLASH_MS)
+        display.clear()
+        sleep(GAP_MS)
+    music.play(SAD_LONG, wait=True)
+
+
+def get_symbol():
+    """Wait for one bit, or ABANDON when the player shakes to start over."""
+    while True:
+        if button_a.was_pressed():
+            return "0"                     # dot
+        if button_b.was_pressed():
+            return "1"                     # dash
+        if accelerometer.was_gesture("shake"):
+            return ABANDON
+        sleep(10)   # Yield briefly instead of busy-waiting continuously.
+
+
+def transmit(feed):
+    """Run one transmission.  Returns the number of blocks delivered, or None.
+
+    None means the player shook the device, i.e. abandoned the run rather than
+    losing it.  `feed` supplies bits: get_symbol for the buttons, or a scripted
+    one for the demo.  A feed yielding ABANDON throws the run away; one yielding
+    END means the bits simply ran out, which is a finished run with a score.
+    """
+    state = Q0
+    blocks = 0
+    corrected_at = -1
+
+    while True:
+        pos, dings = pos_and_dings(state)
+        draw_block(pos, corrected_at, dings)
+
+        symbol = feed()
+        if symbol is ABANDON:
+            return None
+        if symbol == END:
+            return blocks
+
+        state, cost, dinged = step(state, symbol)
+
+        if state is None:                  # the second error
+            verdict_dead()
+            return blocks
+
+        if dinged:
+            corrected_at = pos             # the bit we just read is the wrong one
+
+        if cost is not None:               # a block has landed
+            blocks += 1
+            if cost == 0:
+                verdict_clean()
+            else:
+                verdict_corrected()
+            corrected_at = -1
+
+
+def scripted_feed(bits):
+    """A feed that plays `bits` and then stops, for demo mode."""
+    state = {"i": 0}
+
+    def nxt():
+        if state["i"] >= len(bits):
+            return END                     # out of bits, not abandoned
+        sleep(DEMO_MS)
+        b = bits[state["i"]]
+        state["i"] += 1
+        return b
+
+    return nxt
+
+
+def wait_for_restart():
+    """Sit on the score until the player asks for another run."""
+    while True:
+        if button_a.was_pressed() or button_b.was_pressed():
+            return
+        if accelerometer.was_gesture("shake"):
+            return
+        sleep(10)
+
+
+def main():
+    display.scroll("SOS", delay=90)
+    sleep(300)
+    demo = button_a.is_pressed()           # hold A at startup for the demo
+    display.show("D" if demo else "A")     # demo, or awaiting your bits
+    sleep(500)
+    display.clear()
+
+    while True:
+        blocks = transmit(scripted_feed(DEMO) if demo else get_symbol)
+        display.clear()
+
+        if blocks is None:                 # shaken: straight into a fresh run
+            continue
+
+        display.scroll("%d" % blocks, delay=120)
+        wait_for_restart()
+        demo = False                       # after the demo, it is your turn
+
+
+# "builtins" supports the Device Simulator Express environment used here.
+if __name__ == "__main__" or __name__ == "builtins":
+    main()
