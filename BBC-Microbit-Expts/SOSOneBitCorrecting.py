@@ -65,11 +65,30 @@ python.microbit.org, with Mu, or with
     uflash SOSOneBitCorrecting.py "/Volumes/MICROBIT"
 
 Needs a micro:bit V2 for audio.
+
+ON THE AIR
+
+Every bit you send is also broadcast over the micro:bit radio, so a second
+micro:bit running SOSOneBitCorrectingReceiver.py decodes the same stream and
+shows the same verdicts. That radio is NOT Bluetooth -- it is the Nordic chip's
+own 2.4 GHz packet mode, which MicroPython exposes as the `radio` module. No
+pairing, no connection, no acknowledgement: `radio.send` simply puts a packet
+in the air and returns.
+
+Which means the thing you most want is free. With no second micro:bit, or with
+it switched off or out of range, this program behaves exactly as it did before
+-- nothing waits for a listener and nothing fails when there is none. You can
+ignore the radio entirely and the game is unchanged.
+
+Both boards must use the same RADIO_GROUP. The position of each bit travels
+with it, so a receiver that drops a packet can tell, instead of silently
+decoding a block that has shifted under it.
 """
 
 from microbit import *
 import audio
 import music
+import radio
 
 
 TARGET = "000111000"       # ... --- ...   with 1 a dash and 0 a dot
@@ -81,6 +100,12 @@ HOLD_MS = 1200             # the clean-block checkmark is "held for long"
 FLASH_MS = 400             # each glyph in the other two verdicts
 GAP_MS = 180               # blank between glyphs, so two X read as two
 DEMO_MS = 260              # delay between symbols in demo mode
+
+RADIO_GROUP = 7            # 0..255; the receiver must use the same number
+RADIO_POWER = 6            # 0..7; 6 is the default, 7 for a bit more range
+
+BIT_MSG = "B%d%s"          # B, the position in the block, then the bit
+RESET_MSG = "R"            # the transmitter abandoned its run
 
 HAPPY_LONG = ["C5:4", "E5:4", "G5:4", "C6:8"]
 SAD_LONG = ["G4:4", "E4:4", "C4:8", "A3:12"]
@@ -189,6 +214,22 @@ def step(state, symbol):
     return nxt, None, dinged
 
 
+def send_bit(pos, bit):
+    """Put one bit on the air, with the position it belongs at.
+
+    Fire and forget. Nothing acknowledges the packet and nothing waits for a
+    listener, so this costs the same whether a second micro:bit is there or
+    not. The position rides along so a receiver that misses a packet notices
+    the gap rather than decoding a shifted block.
+    """
+    radio.send(BIT_MSG % (pos, bit))
+
+
+def send_reset():
+    """Tell any listener that this run is being thrown away."""
+    radio.send(RESET_MSG)
+
+
 def draw_block(pos, corrected_at, dings):
     """The nine bits as a 3x3 grid, one row per run; the corrected bit dim.
 
@@ -261,9 +302,12 @@ def transmit(feed):
 
         symbol = feed()
         if symbol is ABANDON:
+            send_reset()
             return None
         if symbol == END:
             return blocks
+
+        send_bit(pos, symbol)              # also goes out over the radio
 
         state, cost, dinged = step(state, symbol)
 
@@ -309,6 +353,9 @@ def wait_for_restart():
 
 
 def main():
+    radio.config(group=RADIO_GROUP, power=RADIO_POWER)
+    radio.on()
+
     display.scroll("SOS", delay=90)
     sleep(300)
     demo = button_a.is_pressed()           # hold A at startup for the demo
