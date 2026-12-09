@@ -44,7 +44,8 @@ switched on halfway through a block.
 
 PLAYING
 
-  nothing to press    it listens from power-on
+  nothing to press    it listens from power-on; a lit top-right pixel
+                      means powered, radio on, nothing arriving yet
   Shake               forget any part-received block and wait for a fresh one
 
 FLASHING IT
@@ -236,9 +237,17 @@ def draw_block(pos, corrected_at, dings):
 
 
 def draw_listening():
-    """Nothing in flight: one dim pixel, so the board does not look dead."""
+    """Nothing in flight: a bright corner pixel, so the board reads as alive.
+
+    Full brightness, because a dim pixel is invisible in a lit room, which
+    defeats the whole point of having an indicator.
+
+    The top-right corner is deliberate: the 3x3 grid of a block in flight uses
+    only columns 0..2 and rows 0..2, and the spent-allowance marker sits at
+    (4, 4), so (4, 0) belongs to nothing else and cannot be mistaken for a bit.
+    """
     display.clear()
-    display.set_pixel(2, 2, 3)
+    display.set_pixel(4, 0, 9)
 
 
 def verdict_clean():
