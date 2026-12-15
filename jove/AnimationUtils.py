@@ -1,23 +1,57 @@
 from jove.StateNameSanitizers import dot_san_str
 
 
+def dot_node_id(graph_description, node):
+    """The identifier the dot source actually uses for `node`.
+
+    TWO layers rewrite a state name on its way into the drawing, and an
+    animator holding the machine's own names has to undo both before it can
+    find a state in the dot text:
+
+      1. dot_san_str strips the braces, quotes and spaces of a structured
+         name.  A subset-construction state "{'A', 'B', 'I'}" is drawn as
+         A_B_I; a product state ("I", "I") is drawn as \\(I_I\\).
+      2. graphviz then QUOTES the result unless it is a bare identifier, so
+         the first is written     A_B_I [label=...]
+         and the second          "\\(I_I\\)" [label=...]
+         with the quotation marks part of the text to be searched.
+
+    Returns the name as the source spells it, quotes included when they are.
+    """
+    name = dot_san_str(node)
+    if '\t{} ['.format(name) in graph_description:
+        return name
+    quoted = '"{}"'.format(name)
+    if '\t{} ['.format(quoted) in graph_description:
+        return quoted
+    return name          # not drawn; the caller's find() will fail cleanly
+
+
+def dot_node_label(node):
+    """What the DRAWING shows for `node`, for widgets that name states.
+
+    dot_san_str escapes a tuple name's parentheses for dot's benefit, giving
+    \\(I_I\\); graphviz prints them, so the reader sees (I_I).  A dropdown
+    offering a start state should say what the picture says.
+    """
+    return dot_san_str(node).replace('\\', '')
+
+
 def dot_node_attrs_end(graph_description, node):
     """Index of the ']' closing `node`'s attribute list in a dot source, or -1.
 
-    The dot source carries SANITIZED state names, because that is what
-    DotBashers wrote into it (dot_san_str strips the braces, quotes and
-    spaces of a set-valued name, so "{'A', 'B', 'I'}" is drawn as A_B_I).
-    The animators, however, hold the machine's OWN names.  Searching the
-    source with an unsanitized name finds nothing, and splicing attributes
+    Searching with an unsanitized name finds nothing, and splicing attributes
     at the resulting -1 used to put them after the digraph's closing brace,
     which made dot reject the entire graph:
 
         Error: <stdin>: syntax error in line 30 near 'fontcolor'
 
-    So: sanitize before searching, and report -1 honestly so the caller can
-    skip a node that genuinely is not drawn rather than corrupt the graph.
+    So: ask dot_node_id what the drawing calls the state, and report -1
+    honestly so the caller can skip a node that genuinely is not drawn
+    rather than corrupt the graph.
     """
-    start = graph_description.find('\t{} ['.format(dot_san_str(node)))
+    start = graph_description.find(
+        '\t{} ['.format(dot_node_id(graph_description, node)))
     return -1 if start == -1 else graph_description.find(']', start)
 
 

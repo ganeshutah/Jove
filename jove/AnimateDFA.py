@@ -85,7 +85,8 @@ class AnimateDFA:
                                               button_style='primary', 
                                               disabled=False)
         self.generate_button.on_click(self.generate_animation)
-        self.alternate_start = widgets.Dropdown(options=sorted(self.machine['Q']),
+        self.alternate_start = widgets.Dropdown(options=[(dot_node_label(q), q)
+                                                         for q in sorted(self.machine['Q'], key=str)],
                                                 value=self.machine['q0'],
                                                 description='Start State:',
                                                 disabled=False,
@@ -300,9 +301,9 @@ class AnimateDFA:
         # color the edge
         label_start = -1
         if self.fuse:
-            label_start = edge_display.find('=', edge_display.find('\t{} -> {}'.format(dot_san_str(src), dot_san_str(dest))))
+            label_start = edge_display.find('=', edge_display.find('\t{} -> {}'.format(dot_node_id(edge_display, src), dot_node_id(edge_display, dest))))
         else:
-            label_start = edge_display.find('=', edge_display.find('\t{} -> {} [label=< {}>'.format(dot_san_str(src), dot_san_str(dest), i)))
+            label_start = edge_display.find('=', edge_display.find('\t{} -> {} [label=< {}>'.format(dot_node_id(edge_display, src), dot_node_id(edge_display, dest), i)))
         label_end = edge_display.find(']', label_start)
         label = edge_display[label_start+1:label_end]
         replacement = label.replace(' {}'.format(i), '<font color="{}"> {}</font>'.format(color, i))

@@ -431,7 +431,7 @@ class AnimateTM:
             
             # style the edge label           
             if self.fuse:
-                label_start = m_state.find('=', m_state.find('\t{} -> {}'.format(dot_san_str(src_node), dot_san_str(n))))
+                label_start = m_state.find('=', m_state.find('\t{} -> {}'.format(dot_node_id(m_state, src_node), dot_node_id(m_state, n))))
                 label_end = m_state.find(']', label_start)
                 replacement = m_state[label_start+1:label_end]
                 for t in transitions:
@@ -443,7 +443,7 @@ class AnimateTM:
                 m_state = m_state[:label_start+1] + replacement + m_state[label_end:]
             else:
                 for t in range(len(transitions)):
-                    label_start = m_state.find('=', m_state.find('\t{} -> {} [label=< {}>'.format(dot_san_str(src_node), dot_san_str(n), transitions[t])))
+                    label_start = m_state.find('=', m_state.find('\t{} -> {} [label=< {}>'.format(dot_node_id(m_state, src_node), dot_node_id(m_state, n), transitions[t])))
                     label_end = m_state.find(']', label_start)
                     label = m_state[label_start+1:label_end]
                     replacement = label.replace(' {}'.format(transitions[t]),

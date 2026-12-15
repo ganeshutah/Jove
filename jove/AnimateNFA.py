@@ -75,7 +75,8 @@ class AnimateNFA:
                                        layout=Layout(width='500px')
                                        )
         self.user_input.observe(self.on_input_change, names='value')   
-        self.alternate_start = widgets.SelectMultiple(options=sorted(self.machine['Q']),
+        self.alternate_start = widgets.SelectMultiple(options=[(dot_node_label(q), q)
+                                                               for q in sorted(self.machine['Q'], key=str)],
                                                       value=tuple(self.machine['Q0']),
                                                       rows=5,
                                                       description='Start States:',
@@ -326,7 +327,7 @@ class AnimateNFA:
         i = special[i] if i in special.keys() else i
         for n in node_set:
             # style the ending node if it not already
-            node_start = m_state.find('\t{} ['.format(dot_san_str(n)))
+            node_start = m_state.find('\t{} ['.format(dot_node_id(m_state, n)))
             node_end = m_state.find(']', node_start)
             node_desc = m_state[node_start:node_end+1]
             if 'fontcolor=' not in node_desc:
@@ -334,9 +335,9 @@ class AnimateNFA:
             # style the edge between node and n
             label_start = -1
             if self.fuse:
-                label_start = m_state.find('=', m_state.find('\t{} -> {}'.format(dot_san_str(src_node), dot_san_str(n))))
+                label_start = m_state.find('=', m_state.find('\t{} -> {}'.format(dot_node_id(m_state, src_node), dot_node_id(m_state, n))))
             else:
-                label_start = m_state.find('=', m_state.find('\t{} -> {} [label=< {}>'.format(dot_san_str(src_node), dot_san_str(n), i)))
+                label_start = m_state.find('=', m_state.find('\t{} -> {} [label=< {}>'.format(dot_node_id(m_state, src_node), dot_node_id(m_state, n), i)))
             label_end = m_state.find('> color', label_start)
             replace_label = m_state[label_start:label_end]
             replace_label = replace_label.replace(' {}'.format(i), '<font color="{}"> {}</font>'.format(color,i))
@@ -349,7 +350,7 @@ class AnimateNFA:
     def set_eclose_display(self, m_state, src_node, node_set, color):
         for n in node_set:
             # style the ending node if it not already
-            node_start = m_state.find('\t{} ['.format(dot_san_str(n)))
+            node_start = m_state.find('\t{} ['.format(dot_node_id(m_state, n)))
             node_end = m_state.find(']', node_start)
             node_desc = m_state[node_start:node_end+1]
             if 'fontcolor=' not in node_desc:
@@ -357,9 +358,9 @@ class AnimateNFA:
             # style the edge between node and n
             label_start = -1
             if self.fuse:
-                label_start = m_state.find('=', m_state.find('\t{} -> {}'.format(dot_san_str(src_node), dot_san_str(n))))
+                label_start = m_state.find('=', m_state.find('\t{} -> {}'.format(dot_node_id(m_state, src_node), dot_node_id(m_state, n))))
             else:
-                label_start = m_state.find('=', m_state.find('\t{} -> {} [label=< {}>'.format(dot_san_str(src_node), dot_san_str(n), '&#39;&#39;')))
+                label_start = m_state.find('=', m_state.find('\t{} -> {} [label=< {}>'.format(dot_node_id(m_state, src_node), dot_node_id(m_state, n), '&#39;&#39;')))
             label_end = m_state.find('> color', label_start)
             replace_label = m_state[label_start:label_end]
             if '&#39;&#39;' in replace_label:
