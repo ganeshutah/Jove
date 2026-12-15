@@ -295,14 +295,14 @@ class AnimateDFA:
     def set_edge_display(self, src, dest, i, node, color):
         i = special[i] if i in special.keys() else i
         # color the node
-        place = self.copy_source.find(']', self.copy_source.find('\t{} ['.format(node)))
+        place = dot_node_attrs_end(self.copy_source, node)
         edge_display = self.copy_source[:place] + ' fontcolor="{}" fillcolor=white color="{}" style=filled penwidth=2'.format(color, color) + self.copy_source[place:]
         # color the edge
         label_start = -1
         if self.fuse:
-            label_start = edge_display.find('=', edge_display.find('\t{} -> {}'.format(src, dest)))
+            label_start = edge_display.find('=', edge_display.find('\t{} -> {}'.format(dot_san_str(src), dot_san_str(dest))))
         else:
-            label_start = edge_display.find('=', edge_display.find('\t{} -> {} [label=< {}>'.format(src, dest, i)))
+            label_start = edge_display.find('=', edge_display.find('\t{} -> {} [label=< {}>'.format(dot_san_str(src), dot_san_str(dest), i)))
         label_end = edge_display.find(']', label_start)
         label = edge_display[label_start+1:label_end]
         replacement = label.replace(' {}'.format(i), '<font color="{}"> {}</font>'.format(color, i))

@@ -472,7 +472,7 @@ class AnimatePDA:
             
             # style the edge label    
             if self.fuse:
-                label_start = m_state.find('=', m_state.find('\t{} -> {}'.format(src_node,n)))
+                label_start = m_state.find('=', m_state.find('\t{} -> {}'.format(dot_san_str(src_node), dot_san_str(n))))
                 label_end = m_state.find(']', label_start)
                 replacement = m_state[label_start+1:label_end]
                 for t in transitions:
@@ -484,7 +484,7 @@ class AnimatePDA:
                 m_state = m_state[:label_start+1] + replacement + m_state[label_end:]
             else:
                 for t in range(len(transitions)):
-                    label_start = m_state.find('=', m_state.find('\t{} -> {} [label=< {}>'.format(src_node,n,transitions[t])))
+                    label_start = m_state.find('=', m_state.find('\t{} -> {} [label=< {}>'.format(dot_san_str(src_node), dot_san_str(n), transitions[t])))
                     label_end = m_state.find(']', label_start)
                     label = m_state[label_start+1:label_end]
                     replacement = label.replace(' {}'.format(transitions[t]),'<font color="{}"> {}</font>'.format(color,transitions[t]))
@@ -496,10 +496,10 @@ class AnimatePDA:
                       
             # style the ending node
             if n != dest_node:
-                place = m_state.find(']', m_state.find('\t{} ['.format(n)))
+                place = dot_node_attrs_end(m_state, n)
                 m_state =  m_state[:place] + ' fontcolor="{}" fillcolor=white color="{}" style=dashed penwidth=1'.format(color,color) + m_state[place:]
             else:
-                place = m_state.find(']', m_state.find('\t{} ['.format(n)))
+                place = dot_node_attrs_end(m_state, n)
                 m_state =  m_state[:place] + ' fontcolor="{}" color="{}" fillcolor=white style=filled penwidth=2'.format(color,color) + m_state[place:]
         return m_state
 

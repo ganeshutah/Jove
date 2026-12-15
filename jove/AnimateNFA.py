@@ -326,7 +326,7 @@ class AnimateNFA:
         i = special[i] if i in special.keys() else i
         for n in node_set:
             # style the ending node if it not already
-            node_start = m_state.find('\t{} ['.format(n))
+            node_start = m_state.find('\t{} ['.format(dot_san_str(n)))
             node_end = m_state.find(']', node_start)
             node_desc = m_state[node_start:node_end+1]
             if 'fontcolor=' not in node_desc:
@@ -334,9 +334,9 @@ class AnimateNFA:
             # style the edge between node and n
             label_start = -1
             if self.fuse:
-                label_start = m_state.find('=', m_state.find('\t{} -> {}'.format(src_node,n)))
+                label_start = m_state.find('=', m_state.find('\t{} -> {}'.format(dot_san_str(src_node), dot_san_str(n))))
             else:
-                label_start = m_state.find('=', m_state.find('\t{} -> {} [label=< {}>'.format(src_node,n,i)))
+                label_start = m_state.find('=', m_state.find('\t{} -> {} [label=< {}>'.format(dot_san_str(src_node), dot_san_str(n), i)))
             label_end = m_state.find('> color', label_start)
             replace_label = m_state[label_start:label_end]
             replace_label = replace_label.replace(' {}'.format(i), '<font color="{}"> {}</font>'.format(color,i))
@@ -349,7 +349,7 @@ class AnimateNFA:
     def set_eclose_display(self, m_state, src_node, node_set, color):
         for n in node_set:
             # style the ending node if it not already
-            node_start = m_state.find('\t{} ['.format(n))
+            node_start = m_state.find('\t{} ['.format(dot_san_str(n)))
             node_end = m_state.find(']', node_start)
             node_desc = m_state[node_start:node_end+1]
             if 'fontcolor=' not in node_desc:
@@ -357,9 +357,9 @@ class AnimateNFA:
             # style the edge between node and n
             label_start = -1
             if self.fuse:
-                label_start = m_state.find('=', m_state.find('\t{} -> {}'.format(src_node, n)))
+                label_start = m_state.find('=', m_state.find('\t{} -> {}'.format(dot_san_str(src_node), dot_san_str(n))))
             else:
-                label_start = m_state.find('=', m_state.find('\t{} -> {} [label=< {}>'.format(src_node, n, '&#39;&#39;')))
+                label_start = m_state.find('=', m_state.find('\t{} -> {} [label=< {}>'.format(dot_san_str(src_node), dot_san_str(n), '&#39;&#39;')))
             label_end = m_state.find('> color', label_start)
             replace_label = m_state[label_start:label_end]
             if '&#39;&#39;' in replace_label:

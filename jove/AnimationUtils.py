@@ -1,3 +1,26 @@
+from jove.StateNameSanitizers import dot_san_str
+
+
+def dot_node_attrs_end(graph_description, node):
+    """Index of the ']' closing `node`'s attribute list in a dot source, or -1.
+
+    The dot source carries SANITIZED state names, because that is what
+    DotBashers wrote into it (dot_san_str strips the braces, quotes and
+    spaces of a set-valued name, so "{'A', 'B', 'I'}" is drawn as A_B_I).
+    The animators, however, hold the machine's OWN names.  Searching the
+    source with an unsanitized name finds nothing, and splicing attributes
+    at the resulting -1 used to put them after the digraph's closing brace,
+    which made dot reject the entire graph:
+
+        Error: <stdin>: syntax error in line 30 near 'fontcolor'
+
+    So: sanitize before searching, and report -1 honestly so the caller can
+    skip a node that genuinely is not drawn rather than corrupt the graph.
+    """
+    start = graph_description.find('\t{} ['.format(dot_san_str(node)))
+    return -1 if start == -1 else graph_description.find(']', start)
+
+
 special = {'[': '&#91;',
            ']': '&#93;',
            '{': '&#123;',
@@ -117,7 +140,9 @@ def color_nodes(graph_description, node_set, color):
     :return: A graphviz digraph source
     """
     for node in node_set:
-        place = graph_description.find(']', graph_description.find('\t{} ['.format(node)))
+        place = dot_node_attrs_end(graph_description, node)
+        if place == -1:
+            continue
         graph_description = graph_description[:place] \
                             + ' fontcolor=white fillcolor="{}" style=filled'.format(color) \
                             + graph_description[place:]
@@ -136,7 +161,9 @@ def style_nodes(graph_description, node_set, color, dest_node=None, alt_style='d
     :return: A graphviz digraph source
     """
     for node in node_set:
-        place = graph_description.find(']', graph_description.find('\t{} ['.format(node)))
+        place = dot_node_attrs_end(graph_description, node)
+        if place == -1:
+            continue
         if dest_node is not None and node is not dest_node:
             graph_description = graph_description[:place] \
                                 + ' fontcolor="{}" fillcolor=white color="{}" style={} penwidth=1'.format(color, color, alt_style) \
